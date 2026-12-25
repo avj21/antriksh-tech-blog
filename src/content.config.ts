@@ -8,6 +8,7 @@ const posts = defineCollection({
     title: z.string(),
     summary: z.string(),
     date: z.coerce.date(),
+    topic: z.enum(["ai-coding", "building-agents", "distributed-systems", "personal-development"]),
   }),
 });
 
