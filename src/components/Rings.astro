@@ -1,0 +1,16 @@
+---
+// Three rings of an onion. `depth` 1 is the outer ring, 3 is the core.
+const { depth = 0, size = 34 } = Astro.props;
+const on = (n: number) => (depth === n ? 'on' : '');
+---
+<svg class="rings" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+  <circle class={on(1)} cx="20" cy="20" r="16.5" />
+  <circle class={on(2)} cx="20" cy="20" r="10" />
+  <circle class={`core ${on(3)}`} cx="20" cy="20" r="4" />
+</svg>
+<style>
+  .rings { flex: none; }
+  circle { fill: none; stroke: var(--mid); stroke-width: 1.5; }
+  .on { stroke: var(--skin); stroke-width: 5; }
+  .core.on { fill: var(--skin); }
+</style>

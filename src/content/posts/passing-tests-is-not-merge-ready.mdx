@@ -1,0 +1,128 @@
+---
+title: 57% of the AI code that passed its tests was not ready to merge
+summary: What recent papers say about a local Claude Code or OpenCode setup, and where I would spend the effort.
+date: 2026-12-25
+---
+import Layer from '../../components/Layer.astro';
+import Attempts from '../../components/Attempts.astro';
+
+Researchers gave 50 real pull request tasks to six coding agents and ran each task three times. Of 900 attempts, 400 passed the tests. Only 172 of those were ready to merge.
+
+<Attempts />
+
+The gap was mostly small review comments: a test in the wrong place, a behaviour change nobody asked for, a helper written again when the repo already had one.
+
+I build coding agents for other engineers, so I wanted to know what to fix first in a local setup. I think the best place to spend effort is after the code is written. Use one agent, then strict checks, then a separate reviewer that can read but cannot edit. It is basically CI, moved to before the push.
+
+In the same study, a better instruction file plus that reviewer took merge-ready results [from 23% to 49%](https://arxiv.org/abs/2612.02506). That was seven tasks in one repo, so take the direction and be careful with the number.
+
+I would skip two popular upgrades for now: a new harness, and subagents that write code. In the papers I found, they mostly change the bill.
+
+<Layer depth={1} title="The setup" hint="One hook, one reviewer, and the order to run them">
+
+1. Start a fresh session for each ticket. Give it the acceptance rules.
+2. Let one agent write the change.
+3. A Stop hook runs your checks and sends failures back to the agent.
+4. A read-only subagent reviews the diff.
+5. The main agent fixes what is valid. Then you read it.
+
+### The hook
+
+`scripts/check-changed.sh` is yours to write. Run the formatter, linter, type check and affected tests in it, and exit non-zero on failure.
+
+```bash
+#!/bin/bash
+# .claude/hooks/check.sh
+input=$(cat)
+
+# Allow the stop after one repair round, so it cannot loop
+[ "$(jq -r '.stop_hook_active // false' <<<"$input")" = "true" ] && exit 0
+
+cd "$CLAUDE_PROJECT_DIR" || exit 0
+out=$(bash scripts/check-changed.sh 2>&1) && exit 0
+
+# Give the agent the last 40 lines and tell it to continue
+tail -n 40 <<<"$out" | jq -Rs '{decision: "block", reason: .}'
+```
+
+Register it in `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The hook lets the agent stop after one repair round, so keep the same script in your git pre-push hook. That one has no escape.
+
+### The reviewer
+
+Save this as `.claude/agents/pr-reviewer.md`. It has no Bash on purpose, because an agent with a shell can still change files. Ask the main agent to write the diff to a file first.
+
+```markdown
+---
+name: pr-reviewer
+description: Reviews a finished change before the PR is opened.
+tools: Read, Grep, Glob
+---
+
+Read the diff file you are given, then the code around each change.
+Report only problems a maintainer would block on:
+
+- a helper that already exists in this repo
+- a behaviour change the ticket did not ask for
+- a fix in the wrong layer
+- a test that breaks this repo's conventions
+
+For each one, give the file, the line and the fix.
+If there are none, say so. Do not invent comments.
+```
+
+</Layer>
+
+<Layer depth={2} title="Why it works" hint="What each part costs and what it buys">
+
+### The reviewer costs more per attempt and little more per merge
+
+The cost of one attempt went from $0.32 to $0.84. The cost of one merge-ready attempt went [from $1.38 to $1.73](https://arxiv.org/abs/2612.02506). You pay about 2.6 times more to try, and about 25% more for something you can use. That is before you count the time of the person who reviews it.
+
+### Agents need the right tests, more than advice about testing
+
+One team gave an agent a map from source files to the tests that cover them. Broken tests fell [from 6.08% to 1.82%](https://arxiv.org/abs/2603.17973). When they gave it general TDD instructions with no map, broken tests went up to 9.94%.
+
+So "run these three test files" is a better prompt than "follow TDD".
+
+### The harness changes the cost more than the result
+
+With the same model on Terminal-Bench 4.0, Claude Code cost [2.1 times as much as Pi](https://arxiv.org/abs/2612.05657), a harness with four tools. The study could not detect a difference in success rate. Much of the extra cost was the system prompt, the tool definitions and old context, sent again on every call.
+
+In Codex, turning on subagents made Terminal-Bench 2.0 cost 3 times as much, with no gain in success. A single reviewer at the end is a different job from a team of agents that split the work.
+
+</Layer>
+
+<Layer depth={3} title="Where it breaks" hint="Why I would not trust these numbers on your repo yet">
+
+- **The reviewer result is small.** Seven Vue tasks, one repo, and the setup was tuned on the same seven tasks.
+- **The judge and the reviewer were the same model.** They also used similar rules. Some of the gain may be the reviewer guessing what the judge wants.
+- **The test map result used small local models.** The larger run had 100 tasks. A stronger model may gain less.
+- **These are preprints on public repos.** A private monorepo with its own unwritten rules may give a different result.
+- **More thinking did not fix it.** High effort added 39% to 75% to the cost, with no clear gain in merge-ready results.
+
+I have not measured this on my own code yet. The test I would run is 20 similar tickets, half with the hook and reviewer and half without. Count the review comments, the cost and the time to merge. If the comments do not drop, remove the reviewer.
+
+Claude helped me find and read these papers.
+
+</Layer>
+
+What does your agent still get wrong after the tests pass?

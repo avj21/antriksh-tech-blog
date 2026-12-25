@@ -1,0 +1,38 @@
+---
+// 900 dots, one for each attempt. Filled column by column, so each group is a block.
+const groups = [
+  { n: 172, key: 'ready', label: 'Passed the tests, ready to merge' },
+  { n: 228, key: 'passed', label: 'Passed the tests, not ready to merge' },
+  { n: 500, key: 'failed', label: 'Did not pass the tests' },
+];
+const rows = 20, pitch = 10;
+let i = 0;
+const dots = groups.map((g) => ({
+  ...g,
+  at: Array.from({ length: g.n }, () => { const k = i++; return [Math.floor(k / rows) * pitch + 5, (k % rows) * pitch + 5]; }),
+}));
+---
+<figure>
+  <svg viewBox="0 0 450 200" role="img" aria-label="900 attempts: 172 passed and were ready to merge, 228 passed but were not ready, 500 did not pass.">
+    {dots.map((g) => (
+      <g class={g.key}><title>{`${g.label}: ${g.n} of 900`}</title>
+        {g.at.map(([x, y]) => <circle cx={x} cy={y} r="3.7" />)}
+      </g>
+    ))}
+  </svg>
+  <ul>
+    {groups.map((g) => <li><i class={g.key} aria-hidden="true"></i><b>{g.n}</b> <span>{g.label}</span></li>)}
+  </ul>
+  <figcaption>Each dot is one attempt. Data: <a href="https://arxiv.org/abs/2612.02506">MergeReady-Bench</a>.</figcaption>
+</figure>
+<style>
+  figure { margin: 2rem 0 2.25rem; }
+  svg { display: block; width: 100%; height: auto; }
+  g.ready { fill: var(--skin); } g.passed { fill: var(--mid); } g.failed { fill: var(--faint); }
+  i.ready { background: var(--skin); } i.passed { background: var(--mid); } i.failed { background: var(--faint); }
+  ul { list-style: none; padding: 0; margin: 1rem 0 0.5rem; }
+  li { display: flex; align-items: baseline; gap: 0.6rem; margin: 0; line-height: 1.5; font-size: 1.0625rem; }
+  i { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; }
+  b { min-width: 2.1em; font-variant-numeric: tabular-nums; }
+  figcaption { color: var(--soft); font-size: 1rem; }
+</style>
